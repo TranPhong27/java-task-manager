@@ -41,7 +41,7 @@ public class ProcessPanel extends JPanel {
         JPanel topBar = new JPanel();
         topBar.setLayout(new BoxLayout(topBar, BoxLayout.X_AXIS));
 
-        searchField.setToolTipText("Search by name or PID");
+        searchField.setToolTipText("Search by name / PID / User");
 
         topBar.add(Box.createHorizontalGlue());
         topBar.add(searchLabel);
@@ -51,11 +51,10 @@ public class ProcessPanel extends JPanel {
         topBar.add(endTaskBtn);
 
         add(topBar, BorderLayout.NORTH);
-
         endTaskBtn.setEnabled(false);
 
         model = new DefaultTableModel(
-                new Object[] { "PID", "Name", "CPU", "Memory" },
+                new Object[] { "PID", "Name", "User", "Status", "CPU", "Memory" },
                 0) {
             @Override
             public boolean isCellEditable(int r, int c) {
@@ -66,7 +65,7 @@ public class ProcessPanel extends JPanel {
             public Class<?> getColumnClass(int column) {
                 return switch (column) {
                     case 0 -> Integer.class;
-                    case 2, 3 -> Double.class;
+                    case 4, 5 -> Double.class;
                     default -> String.class;
                 };
             }
@@ -87,7 +86,9 @@ public class ProcessPanel extends JPanel {
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             void update() {
                 String text = searchField.getText().trim();
-                sorter.setRowFilter(text.isEmpty() ? null : RowFilter.regexFilter("(?i)" + text));
+                sorter.setRowFilter(text.isEmpty()
+                        ? null
+                        : RowFilter.regexFilter("(?i)" + text));
             }
 
             public void insertUpdate(DocumentEvent e) {
@@ -102,8 +103,8 @@ public class ProcessPanel extends JPanel {
             }
         });
 
-        table.getSelectionModel()
-                .addListSelectionListener(e -> endTaskBtn.setEnabled(!table.getSelectionModel().isSelectionEmpty()));
+        table.getSelectionModel().addListSelectionListener(
+                e -> endTaskBtn.setEnabled(!table.getSelectionModel().isSelectionEmpty()));
 
         endTaskBtn.addActionListener(e -> endSelectedProcess());
 
@@ -140,17 +141,15 @@ public class ProcessPanel extends JPanel {
         Integer selectedPid = null;
         int viewRow = table.getSelectedRow();
         if (viewRow != -1) {
-            int modelRow = table.convertRowIndexToModel(viewRow);
-            selectedPid = (Integer) model.getValueAt(modelRow, 0);
+            selectedPid = (Integer) model.getValueAt(table.convertRowIndexToModel(viewRow), 0);
         }
 
         List<OSProcess> processes = ps.getAllProcesses();
 
         Map<Integer, Double> newCpuCache = new HashMap<>();
         for (OSProcess p : processes) {
-            if (p.getProcessID() == 0)
-                continue;
-            newCpuCache.put(p.getProcessID(), ps.getCpuPercent(p));
+            if (p.getProcessID() != 0)
+                newCpuCache.put(p.getProcessID(), ps.getCpuPercent(p));
         }
         cpuCache = newCpuCache;
 
@@ -169,7 +168,7 @@ public class ProcessPanel extends JPanel {
                 .map(OSProcess::getProcessID)
                 .collect(Collectors.toSet());
 
-        Integer finalSelectedPid = selectedPid;
+        Integer finalPid = selectedPid;
 
         SwingUtilities.invokeLater(() -> {
             model.setRowCount(0);
@@ -179,69 +178,64 @@ public class ProcessPanel extends JPanel {
                 if (p.getProcessID() == 0)
                     continue;
 
-                double cpu = cpuCache.getOrDefault(p.getProcessID(), 0.0);
-                double memMB = p.getResidentSetSize() / 1024.0 / 1024.0;
-
                 model.addRow(new Object[] {
                         p.getProcessID(),
                         p.getName(),
-                        cpu,
-                        memMB
+                        p.getUser(),
+                        mapStatus(p.getState()),
+                        cpuCache.getOrDefault(p.getProcessID(), 0.0),
+                        p.getResidentSetSize() / 1024.0 / 1024.0
                 });
 
-                if (finalSelectedPid != null &&
-                        p.getProcessID() == finalSelectedPid) {
+                if (finalPid != null && p.getProcessID() == finalPid)
                     rowToSelect = model.getRowCount() - 1;
-                }
             }
 
-            if (rowToSelect != -1) {
-                int viewIndex = table.convertRowIndexToView(rowToSelect);
-                table.setRowSelectionInterval(viewIndex, viewIndex);
-            }
+            if (rowToSelect != -1)
+                table.setRowSelectionInterval(
+                        table.convertRowIndexToView(rowToSelect),
+                        table.convertRowIndexToView(rowToSelect));
         });
+    }
+
+    private String mapStatus(OSProcess.State s) {
+        return switch (s) {
+            case RUNNING -> "Running";
+            case SLEEPING, WAITING -> "Suspended";
+            default -> s.toString();
+        };
     }
 
     private void endSelectedProcess() {
         int viewRow = table.getSelectedRow();
         if (viewRow == -1)
             return;
-
-        int modelRow = table.convertRowIndexToModel(viewRow);
-        int pid = (Integer) model.getValueAt(modelRow, 0);
+        int pid = (Integer) model.getValueAt(table.convertRowIndexToModel(viewRow), 0);
 
         if (!ps.killProcess(pid)) {
             JOptionPane.showMessageDialog(
-                    this,
-                    "Cannot end process",
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE);
+                    this, "Cannot end process",
+                    "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
     private void tuneColumns() {
         TableColumnModel cm = table.getColumnModel();
-        cm.getColumn(0).setPreferredWidth(70);
-        cm.getColumn(1).setPreferredWidth(220);
-        cm.getColumn(2).setPreferredWidth(80);
+        cm.getColumn(0).setPreferredWidth(60);
+        cm.getColumn(1).setPreferredWidth(200);
+        cm.getColumn(2).setPreferredWidth(100);
         cm.getColumn(3).setPreferredWidth(90);
-
-        for (int i = 0; i < cm.getColumnCount(); i++)
-            cm.getColumn(i).setResizable(false);
+        cm.getColumn(4).setPreferredWidth(80);
+        cm.getColumn(5).setPreferredWidth(90);
     }
 
     private void applyRenderers() {
         DefaultTableCellRenderer center = new DefaultTableCellRenderer();
         center.setHorizontalAlignment(SwingConstants.CENTER);
+
         table.getColumnModel().getColumn(0).setCellRenderer(center);
-
-        table.getColumnModel().getColumn(1).setCellRenderer(center);
-
-        table.getColumnModel().getColumn(2)
-                .setCellRenderer(new ResourceRenderer(true));
-
-        table.getColumnModel().getColumn(3)
-                .setCellRenderer(new ResourceRenderer(false));
+        table.getColumnModel().getColumn(4).setCellRenderer(new ResourceRenderer(true));
+        table.getColumnModel().getColumn(5).setCellRenderer(new ResourceRenderer(false));
     }
 
     private class ResourceRenderer extends DefaultTableCellRenderer {
@@ -254,30 +248,25 @@ public class ProcessPanel extends JPanel {
 
         @Override
         public Component getTableCellRendererComponent(
-                JTable table, Object value,
-                boolean isSelected, boolean hasFocus,
-                int row, int column) {
+                JTable table, Object value, boolean isSelected,
+                boolean hasFocus, int row, int column) {
 
             Component c = super.getTableCellRendererComponent(
                     table, value, isSelected, hasFocus, row, column);
 
-            int modelRow = table.convertRowIndexToModel(row);
-            int pid = (Integer) model.getValueAt(modelRow, 0);
+            int pid = (Integer) model.getValueAt(table.convertRowIndexToModel(row), 0);
 
-            boolean isTop = cpu
-                    ? topCpu.contains(pid)
-                    : topMem.contains(pid);
+            boolean isTop = cpu ? topCpu.contains(pid) : topMem.contains(pid);
 
             if (!isSelected) {
                 c.setBackground(isTop ? DARK_BLUE : LIGHT_BLUE);
                 c.setForeground(Color.BLACK);
             }
 
-            if (value instanceof Double d) {
+            if (value instanceof Double d)
                 setText(cpu
                         ? String.format("%.1f%%", d)
                         : String.format("%.1f MB", d));
-            }
 
             return c;
         }

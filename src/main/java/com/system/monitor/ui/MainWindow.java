@@ -2,11 +2,7 @@ package com.system.monitor.ui;
 
 import com.system.monitor.service.EthernetService;
 import com.system.monitor.ui.panels.*;
-import com.system.monitor.ui.performance.CpuMiniItem;
-import com.system.monitor.ui.performance.DiskMiniItem;
-import com.system.monitor.ui.performance.MemoryMiniItem;
-import com.system.monitor.ui.performance.PerformanceMainPanel;
-import com.system.monitor.ui.performance.WifiMiniItem;
+import com.system.monitor.ui.performance.*;
 import com.system.monitor.ui.sidebar.SidebarPanel;
 
 import oshi.hardware.NetworkIF;
@@ -58,11 +54,6 @@ public class MainWindow extends JFrame {
             } else if (item.equals("Startup apps")) {
                 mainContent.removeAll();
                 mainContent.add(startupPanel);
-                mainContent.revalidate();
-                mainContent.repaint();
-            } else {
-                mainContent.removeAll();
-                mainContent.add(new JLabel("Selected: " + item));
                 mainContent.revalidate();
                 mainContent.repaint();
             }

@@ -20,11 +20,7 @@ public class SidebarPanel extends JPanel {
 
         addItem("Processes", listener);
         addItem("Performance", listener);
-        addItem("App history", listener);
         addItem("Startup apps", listener);
-        addItem("Users", listener);
-        addItem("Details", listener);
-        addItem("Services", listener);
     }
 
     private void addItem(String name, SidebarListener listener) {

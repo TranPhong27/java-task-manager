@@ -36,10 +36,6 @@ public class StartupPanel extends JPanel {
 
         add(new JScrollPane(table), BorderLayout.CENTER);
 
-        JButton btnRefresh = new JButton("Refresh");
-        add(btnRefresh, BorderLayout.SOUTH);
-        btnRefresh.addActionListener(e -> load());
-
         initContextMenu();
 
         load();
